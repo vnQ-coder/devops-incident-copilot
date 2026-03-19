@@ -1,0 +1,74 @@
+# ============================================================
+#  INFRA — Databases & Caches (long-lived, rarely rebuilt)
+#  Run: docker compose -f infra/docker/infra.yml up -d
+# ============================================================
+name: infra
+
+services:
+  copilot-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: copilot-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    volumes:
+      - copilot_postgres_data:/var/lib/postgresql/data
+    networks:
+      - copilot-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  copilot-mysql:
+    image: mysql:8.0
+    container_name: copilot-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: copilot
+      MYSQL_DATABASE: copilot
+      MYSQL_USER: copilot
+      MYSQL_PASSWORD: copilot
+    volumes:
+      - copilot_mysql_data:/var/lib/mysql
+    networks:
+      - copilot-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  copilot-redis:
+    image: redis:7-alpine
+    container_name: copilot-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - copilot_redis_data:/data
+    command: redis-server --appendonly yes --databases 4
+    networks:
+      - copilot-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  copilot_postgres_data:
+  copilot_mysql_data:
+  copilot_redis_data:
+
+networks:
+  copilot-network:
+    name: copilot-network
+    driver: bridge

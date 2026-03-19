@@ -1,0 +1,83 @@
+# ============================================================
+#  DEV — App Servers & Workers (rebuild on code changes)
+#  Run: docker compose -f infra/docker/dev.yml up --build -d
+#  Requires: infra.yml running first (postgres + redis)
+# ============================================================
+name: dev
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      BACKEND_PORT: "8000"
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openai/gpt-4o-mini}"
+      OPENROUTER_BASE_URL: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:-change-me-in-production}"
+    networks:
+      - copilot-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  celery-worker:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-celery-worker
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=4
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openai/gpt-4o-mini}"
+      OPENROUTER_BASE_URL: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+    networks:
+      - copilot-network
+    restart: unless-stopped
+
+  celery-beat:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-celery-beat
+    command: celery -A workers.celery_app beat --loglevel=info
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+    networks:
+      - copilot-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    container_name: copilot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+    networks:
+      - copilot-network
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  copilot-network:
+    external: true
+    name: copilot-network

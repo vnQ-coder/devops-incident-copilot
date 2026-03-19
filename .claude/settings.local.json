@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /Users/muhammadjamil/Desktop/practice/ai-devop-helper -not -path */node_modules/* -type f)",
+      "Bash(docker ps:*)",
+      "Bash(export PATH=\"$PATH:/usr/local/bin\")",
+      "Bash(docker exec:*)",
+      "Bash(export PATH=\"$PATH:/usr/local/bin:/usr/bin\")",
+      "Bash(kill 81149)",
+      "Bash(docker compose:*)",
+      "Bash(/usr/bin/tail -30)",
+      "Bash(curl -s http://localhost:8000/health)",
+      "Bash(curl -s http://localhost:8000/api/connectors/types)",
+      "Bash(PYTHONPATH=/Users/muhammadjamil/Desktop/practice/ai-devop-helper/backend python -m pytest tests/test_detectors.py tests/test_crypto.py tests/test_dedup.py tests/test_correlation.py tests/test_connectors.py tests/test_webhooks.py tests/test_notifications.py -v --tb=short)",
+      "Bash(PYTHONPATH=/Users/muhammadjamil/Desktop/practice/ai-devop-helper/backend python3 -m pytest tests/test_detectors.py tests/test_crypto.py tests/test_dedup.py tests/test_correlation.py tests/test_connectors.py tests/test_webhooks.py tests/test_notifications.py -v --tb=short)",
+      "Bash(pip3 list:*)",
+      "Bash(pip3 install:*)",
+      "Bash(export PATH=\"/usr/local/bin:/opt/homebrew/bin:$PATH\")",
+      "Bash(lsof -ti:3000)",
+      "Bash(lsof -ti:8000)",
+      "Bash(lsof -ti:6380)",
+      "Bash(python3 -m json.tool)",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(wait)"
+    ]
+  }
+}

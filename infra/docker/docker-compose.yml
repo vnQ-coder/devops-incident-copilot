@@ -1,0 +1,138 @@
+# DevOps Incident Copilot — Watchdog Stack
+# Run: docker compose -f infra/docker/docker-compose.yml up --build
+#
+# ┌──────────────────────────────────────────────┐
+# │  INFRA   — databases, caches (long-lived)    │
+# │  DEV     — app servers, workers (rebuild)    │
+# └──────────────────────────────────────────────┘
+
+services:
+
+  # ============================================================
+  #  INFRA — Infrastructure (databases, caches, message brokers)
+  #  These persist data and rarely need rebuilding.
+  # ============================================================
+
+  copilot-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: copilot-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    volumes:
+      - copilot_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  copilot-redis:
+    image: redis:7-alpine
+    container_name: copilot-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - copilot_redis_data:/data
+    command: redis-server --appendonly yes --databases 4
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  # ============================================================
+  #  DEV — Application servers and workers
+  #  These get rebuilt on code changes.
+  # ============================================================
+
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      BACKEND_PORT: "8000"
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openai/gpt-4o-mini}"
+      OPENROUTER_BASE_URL: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:-change-me-in-production}"
+    depends_on:
+      copilot-postgres:
+        condition: service_healthy
+      copilot-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  celery-worker:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-celery-worker
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=4
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openai/gpt-4o-mini}"
+      OPENROUTER_BASE_URL: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+    depends_on:
+      copilot-postgres:
+        condition: service_healthy
+      copilot-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  celery-beat:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: copilot-celery-beat
+    command: celery -A workers.celery_app beat --loglevel=info
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://copilot:copilot@copilot-postgres:5432/copilot"
+      REDIS_URL: "redis://copilot-redis:6379/0"
+    depends_on:
+      copilot-postgres:
+        condition: service_healthy
+      copilot-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    container_name: copilot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+# ============================================================
+#  VOLUMES — Persistent storage for infra services
+# ============================================================
+
+volumes:
+  copilot_postgres_data:
+  copilot_redis_data:
